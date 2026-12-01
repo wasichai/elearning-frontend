@@ -48,6 +48,17 @@ describe('contrato del catálogo', () => {
     expect(parseContract(courseDetailSchema, 'course', courseDetail).prerequisiteKnowledgeTags).toEqual([{ key: 'hoja-de-calculo', name: 'Hoja de cálculo' }])
   })
 
+  // el orden de la colección (wasichai/elearning-backend#416): entero o null, y un backend anterior no lo manda
+  it('lee el orden de cada colección de la faceta, también ausente', () => {
+    expect(parseContract(coursePageSchema, 'courses', coursePage).facets.categories.map((category) => category.order)).toEqual([1, null])
+    const categories = coursePage.facets.categories.map(({ order: _order, ...category }) => category)
+    expect(parseContract(coursePageSchema, 'courses', { ...coursePage, facets: { ...coursePage.facets, categories } }).facets.categories[0]).not.toHaveProperty(
+      'order'
+    )
+    const fractional = [{ ...coursePage.facets.categories[0], order: 1.5 }]
+    expect(() => parseContract(coursePageSchema, 'courses', { ...coursePage, facets: { ...coursePage.facets, categories: fractional } })).toThrow(ContractError)
+  })
+
   it('acepta un curso sin sistema de créditos y sin propuesta', () => {
     const credits = { system: null, approved: null, proposal: null }
     expect(parseContract(courseDetailSchema, 'course', { ...courseDetail, credits }).credits.system).toBeNull()

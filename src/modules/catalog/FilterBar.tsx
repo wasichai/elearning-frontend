@@ -18,7 +18,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'reac
 import { useTranslation } from 'react-i18next'
 import { formatCivilDate } from '../../shared/format'
 import { screenContainer } from '../../shared/Screen'
-import { DEFAULT_SORT, type CatalogFilters } from './api'
+import { defaultSort, type CatalogFilters } from './api'
 import { LEVELS, MODALITIES, NO_KNOWLEDGE, SORTS, type CoursePage } from './contract'
 import { allIllustrative, IllustrativeMark, useMatchesWidth } from './parts'
 
@@ -89,7 +89,8 @@ export function activeFilters(filters: CatalogFilters, page: CoursePage | undefi
     })
   }
   for (const name of HOUR_FILTERS) if (filters[name]) add(name, named(`filters.${name}`, filters[name]), hoursPatch(name, ''))
-  if (filters.sort !== DEFAULT_SORT) add('sort', named('filters.sort', t(`sort.${filters.sort}`, { defaultValue: filters.sort })), { sort: DEFAULT_SORT })
+  const sortByDefault = defaultSort(filters.category)
+  if (filters.sort !== sortByDefault) add('sort', named('filters.sort', t(`sort.${filters.sort}`, { defaultValue: filters.sort })), { sort: sortByDefault })
   return active
 }
 
@@ -121,7 +122,12 @@ export function CatalogBand({ filters, page, busy, onChange, onRemove, onClear }
         <div className="flex flex-col gap-3">
           <div className="rule-strong flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-3">
             <p className="meta text-ink">{t('catalog.eyebrow')}</p>
-            {allIllustrative(page) ? <IllustrativeMark /> : null}
+            {page || allIllustrative(page) ? (
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                {allIllustrative(page) ? <IllustrativeMark /> : null}
+                {page ? <p className="meta tabular-nums">{catalogSummary(page, t)}</p> : null}
+              </div>
+            ) : null}
           </div>
           <h1 className="text-h2 font-read text-balance text-ink sm:text-h1">{t('catalog.title')}</h1>
           <p className="text-body font-read max-w-measure text-ink-muted sm:text-reading">{t('catalog.subtitle')}</p>
@@ -137,6 +143,13 @@ export function CatalogBand({ filters, page, busy, onChange, onRemove, onClear }
       </div>
     </div>
   )
+}
+
+// «7 cursos · 4 colecciones»: los cursos que cumplen la búsqueda y las colecciones en las que caen (las facetas)
+function catalogSummary(page: CoursePage, t: TFunction): string {
+  const courses = t('catalog.count', { count: page.totalElements })
+  const collections = page.facets.categories.length
+  return collections === 0 ? courses : t('catalog.summary', { courses, collections: t('catalog.collections', { count: collections }) })
 }
 
 function SearchForm({ value, onSubmit }: { value: string; onSubmit: (q: string) => void }) {
@@ -392,7 +405,8 @@ function FilterFields({ filters, page, onChange }: { filters: CatalogFilters; pa
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SORTS.map((sort) => (
+            {/* por colección solo ordena algo sin una colección elegida: con una, todos los cursos son de ella y sería lo mismo que la próxima edición */}
+            {SORTS.filter((sort) => sort !== 'collection' || filters.category === '' || filters.sort === 'collection').map((sort) => (
               <SelectItem key={sort} value={sort}>
                 {t(`sort.${sort}`)}
               </SelectItem>

@@ -3,19 +3,42 @@ import { courseDetail, coursePage, courseSummary, courseWithoutOffering, problem
 import { isCourse, isCourseList } from '../../api'
 import type { Scenario } from '../scenario'
 
+// en el orden de sort=collection, con el total de cada colección (los cursos sin colección van al final, en las páginas
+// siguientes). la portada usa las mismas facetas: sus totales no cambian para no mover sus capturas
 const CATEGORIES = [
-  { slug: 'gestion-municipal', name: 'Gestión municipal', count: 3 },
-  { slug: 'programacion', name: 'Programación', count: 2 },
-  { slug: 'ia', name: 'Inteligencia artificial', count: 1 },
-  { slug: 'atencion', name: 'Atención al ciudadano', count: 1 }
+  { slug: 'gestion-municipal', name: 'Gestión municipal', count: 3, order: 1 },
+  { slug: 'programacion', name: 'Programación', count: 2, order: 2 },
+  { slug: 'ia', name: 'Inteligencia artificial', count: 1, order: 3 },
+  { slug: 'atencion', name: 'Atención al ciudadano', count: 1, order: null }
 ]
+const collection = ({ slug, name }: (typeof CATEGORIES)[number]) => ({ slug, name })
 
-// un catálogo con más de los dos cursos de los ejemplos, para ver la cuadrícula llena y cada disponibilidad
+// un catálogo con más de los dos cursos de los ejemplos, para ver la lista llena y cada disponibilidad. como el servidor con
+// sort=collection, cada colección en filas contiguas y en el orden de las facetas
 const FULL_CATALOG = {
   ...coursePage,
   content: [
     courseSummary,
-    { ...courseWithoutOffering, category: CATEGORIES[1] },
+    {
+      ...courseSummary,
+      slug: 'tramites-en-linea',
+      title: 'Instrucciones claras para un trámite en línea',
+      summary:
+        'Cómo escribir pasos que cualquier persona pueda seguir: orden, verbos, ejemplos, capturas y pruebas con personas reales, con un resumen largo que no cabe en dos líneas de una tarjeta.',
+      illustrative: false,
+      level: 'INTERMEDIO',
+      category: collection(CATEGORIES[0]!),
+      nextOffering: { ...courseSummary.nextOffering, status: 'PROGRAMADA', enrollmentOpen: false, enrollmentStatus: 'CLOSED' }
+    },
+    {
+      ...courseSummary,
+      slug: 'padron-municipal',
+      title: 'Consultas al padrón municipal',
+      illustrative: false,
+      category: collection(CATEGORIES[0]!),
+      nextOffering: { ...courseSummary.nextOffering, status: 'INSCRIPCION_ABIERTA', enrollmentOpen: false, enrollmentStatus: 'CLOSED' }
+    },
+    { ...courseWithoutOffering, category: collection(CATEGORIES[1]!) },
     {
       ...courseSummary,
       slug: 'agentes-ia',
@@ -23,7 +46,7 @@ const FULL_CATALOG = {
       illustrative: false,
       level: 'AVANZADO',
       modality: 'SINCRONA',
-      category: CATEGORIES[2],
+      category: collection(CATEGORIES[2]!),
       weeks: 6,
       workload: { totalHours: 216, contactHours: 144, autonomousHours: 72 },
       nextOffering: { ...courseSummary.nextOffering, enrollmentOpen: false, enrollmentStatus: 'FULL' }
@@ -34,30 +57,11 @@ const FULL_CATALOG = {
       title: 'Curso corto: mensajes de error claros',
       summary: null,
       illustrative: false,
-      category: CATEGORIES[3],
+      category: collection(CATEGORIES[3]!),
       modality: 'PRESENCIAL',
       weeks: 1,
       workload: { totalHours: 6, contactHours: 4, autonomousHours: 2 },
       nextOffering: { ...courseSummary.nextOffering, status: 'EN_CURSO', enrollmentOpen: false, enrollmentStatus: 'CLOSED' }
-    },
-    {
-      ...courseSummary,
-      slug: 'tramites-en-linea',
-      title: 'Instrucciones claras para un trámite en línea',
-      summary:
-        'Cómo escribir pasos que cualquier persona pueda seguir: orden, verbos, ejemplos, capturas y pruebas con personas reales, con un resumen largo que no cabe en dos líneas de una tarjeta.',
-      illustrative: false,
-      level: 'INTERMEDIO',
-      category: CATEGORIES[0],
-      nextOffering: { ...courseSummary.nextOffering, status: 'PROGRAMADA', enrollmentOpen: false, enrollmentStatus: 'CLOSED' }
-    },
-    {
-      ...courseSummary,
-      slug: 'padron-municipal',
-      title: 'Consultas al padrón municipal',
-      illustrative: false,
-      category: CATEGORIES[0],
-      nextOffering: { ...courseSummary.nextOffering, status: 'INSCRIPCION_ABIERTA', enrollmentOpen: false, enrollmentStatus: 'CLOSED' }
     }
   ],
   totalElements: 18,
@@ -139,7 +143,9 @@ const withFeatured = (page: Page) =>
     const url = new URL(route.request().url())
     const category = url.searchParams.get('category')
     if (url.searchParams.get('featured') === 'true')
-      return route.fulfill({ json: { ...FULL_CATALOG, content: [{ ...FULL_CATALOG.content[2], featured: true }], totalElements: 1 } })
+      return route.fulfill({
+        json: { ...FULL_CATALOG, content: [{ ...FULL_CATALOG.content.find((course) => course.slug === 'agentes-ia')!, featured: true }], totalElements: 1 }
+      })
     if (category)
       return route.fulfill({ json: { ...FULL_CATALOG, content: FULL_CATALOG.content.filter((course) => course.category?.slug === category).slice(0, 4) } })
     return route.fulfill({ json: FULL_CATALOG })

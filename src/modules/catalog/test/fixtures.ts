@@ -47,8 +47,9 @@ export const coursePage = {
   totalPages: 1,
   facets: {
     categories: [
-      { slug: 'gestion-municipal', name: 'Gestión municipal', count: 2 },
-      { slug: 'programacion', name: 'Programación', count: 1 }
+      // en el orden de las colecciones (sort=collection); order es null en una colección sin orden
+      { slug: 'gestion-municipal', name: 'Gestión municipal', count: 2, order: 1 },
+      { slug: 'programacion', name: 'Programación', count: 1, order: null }
     ],
     prerequisiteKnowledge: [
       { key: 'hoja-de-calculo', name: 'Hoja de cálculo', count: 1 },

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { LibraryBig, SearchX } from 'lucide-react'
 import { PublicLayout } from '../../shared/PublicLayout'
 import { ScreenBody } from '../../shared/Screen'
-import { SectionHead } from '../../shared/SectionHead'
 import { catalogKeys, hasActiveFilters, useCatalogFilters, useCourses, useQueryProblem, type CatalogFilters } from './api'
 import type { CoursePage } from './contract'
 import { CourseRow, CourseRowSkeleton } from './CourseRow'
@@ -14,6 +13,8 @@ import { CatalogBand } from './FilterBar'
 import { ProblemState, useProblemText } from './ProblemState'
 
 const ROWS = 'flex flex-col divide-y divide-border border-y border-border'
+// bajo el encabezado de su colección, que ya lleva su filete
+const GROUP_ROWS = 'flex flex-col divide-y divide-border border-b border-border'
 const SKELETON_ROWS = Array.from({ length: 5 }, (_, index) => index)
 
 export function CatalogPage() {
@@ -102,27 +103,25 @@ function Results({ page, filters, busy, onPage, onClear }: ResultsProps) {
     )
   }
 
-  // con una categoría elegida todas las filas son de ella, y si ninguna fila de la página tiene colección no hay nada que agrupar: una
-  // sola lista con los títulos en h3. si no, cada grupo es una sección con su encabezado h3 y su lista (las filas, h4)
-  const grouped = filters.category === '' && page.content.some((course) => course.category)
+  // solo el catálogo entero por colección va en grupos: con otro orden una colección se repartiría por la lista, y con una elegida
+  // todas las filas son de ella. sin colecciones no hay nada que agrupar. agrupado, cada grupo es una sección con su encabezado
+  // h3 y su lista (las filas, h4); si no, una sola lista con los títulos en h3
+  const grouped = filters.category === '' && filters.sort === 'collection' && page.facets.categories.length > 0
   const rowProps = (course: CoursePage['content'][number]) => ({ course, grouped, showIllustrative: course.illustrative && !allIllustrative(page) })
   return (
     <div aria-busy={busy} className={`flex flex-col gap-6 transition-opacity ${busy ? 'opacity-60' : ''}`}>
       {grouped ? (
-        // las filas consecutivas de una misma colección van bajo su encabezado; el orden del servidor no se toca, así que una colección
-        // que reaparece más abajo repite el suyo. los cursos sin colección van juntos bajo «Sin colección»
-        groupByCollection(page.content, true).map((group, index) => {
+        groupByCollection(page).map((group, index) => {
           const headingId = `${groupId}-${index}`
+          const name = group.category?.name ?? t('catalog.otherCourses')
           return (
-            <section key={`${group.category?.slug ?? ''}-${index}`} aria-labelledby={headingId} className="flex flex-col gap-2">
-              <SectionHead
-                as="h3"
+            <section key={group.category?.slug ?? ''} aria-labelledby={headingId} className="flex flex-col">
+              <CollectionHead
                 id={headingId}
-                title={group.category?.name ?? t('catalog.noCollection')}
-                // con más de una página, el recuento es el de esta página: la colección puede seguir en las demás
-                meta={t(page.totalPages > 1 ? 'catalog.groupCountOnPage' : 'catalog.groupCount', { count: group.courses.length })}
+                title={group.continued ? t('catalog.groupContinued', { name, interpolation: { escapeValue: false } }) : name}
+                total={group.total}
               />
-              <ul className={ROWS}>
+              <ul className={GROUP_ROWS}>
                 {group.courses.map((course) => (
                   <CourseRow key={course.slug} {...rowProps(course)} />
                 ))}
@@ -140,6 +139,20 @@ function Results({ page, filters, busy, onPage, onClear }: ResultsProps) {
       {page.totalPages > 1 ? (
         <Pagination page={page.page} totalPages={page.totalPages} totalElements={page.totalElements} onPage={(index) => onPage(index + 1)} />
       ) : null}
+    </div>
+  )
+}
+
+// el encabezado de una colección (docs/design-system/colofon/Catalog.dc.html): el nombre en Newsreader, su total en versalitas a la
+// derecha y el filete de tinta debajo. los cursos sin colección no tienen faceta: van sin total
+function CollectionHead({ id, title, total }: { id: string; title: string; total: number | null }) {
+  const { t } = useTranslation('catalog')
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-ink pt-3.5 pb-2">
+      <h3 id={id} className="text-h3 font-read min-w-0 font-[480] text-balance text-ink">
+        {title}
+      </h3>
+      {total === null ? null : <p className="meta tabular-nums">{t('catalog.groupCount', { count: total })}</p>}
     </div>
   )
 }

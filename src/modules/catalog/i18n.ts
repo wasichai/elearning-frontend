@@ -39,11 +39,13 @@ const es = {
     loading: 'Cargando cursos…',
     count_one: '{{count, number}} curso',
     count_other: '{{count, number}} cursos',
+    collections_one: '{{count, number}} colección',
+    collections_other: '{{count, number}} colecciones',
+    summary: '{{courses}} · {{collections}}',
     groupCount_one: '{{count, number}} curso',
     groupCount_other: '{{count, number}} cursos',
-    groupCountOnPage_one: '{{count, number}} curso en esta página',
-    groupCountOnPage_other: '{{count, number}} cursos en esta página',
-    noCollection: 'Sin colección'
+    groupContinued: '{{name}} (continuación)',
+    otherCourses: 'Otros cursos'
   },
   filters: {
     legend: 'Filtrar cursos',
@@ -95,7 +97,8 @@ const es = {
   sort: {
     upcoming: 'Próxima edición',
     title: 'Título',
-    duration: 'Duración'
+    duration: 'Duración',
+    collection: 'Colección'
   },
   level: {
     INICIAL: 'Inicial',
@@ -326,11 +329,13 @@ const en: typeof es = {
     loading: 'Loading courses…',
     count_one: '{{count, number}} course',
     count_other: '{{count, number}} courses',
+    collections_one: '{{count, number}} collection',
+    collections_other: '{{count, number}} collections',
+    summary: '{{courses}} · {{collections}}',
     groupCount_one: '{{count, number}} course',
     groupCount_other: '{{count, number}} courses',
-    groupCountOnPage_one: '{{count, number}} course on this page',
-    groupCountOnPage_other: '{{count, number}} courses on this page',
-    noCollection: 'No collection'
+    groupContinued: '{{name}} (continued)',
+    otherCourses: 'Other courses'
   },
   filters: {
     legend: 'Filter courses',
@@ -382,7 +387,8 @@ const en: typeof es = {
   sort: {
     upcoming: 'Next offering',
     title: 'Title',
-    duration: 'Duration'
+    duration: 'Duration',
+    collection: 'Collection'
   },
   level: {
     INICIAL: 'Beginner',

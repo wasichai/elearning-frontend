@@ -111,40 +111,171 @@ describe('CatalogPage', () => {
   describe('agrupado por colección', () => {
     const inCategory = (slug: string, name: string, course: string) => ({ ...courseSummary, slug: course, title: course, category: { slug, name } })
     const withoutCategory = (course: string) => ({ ...courseSummary, slug: course, title: course, category: null })
+    const facet = (slug: string, name: string, count: number, order: number | null = null) => ({ slug, name, count, order })
     const headings = (level: number) => screen.queryAllByRole('heading', { level }).map((heading) => heading.textContent)
-    const body = (content: object[], extra: object = {}) => ({ path: COURSES, body: { ...coursePage, content, totalElements: content.length, ...extra } })
+    // una página de la API: size es el de la respuesta, y page cuenta desde 0
+    const body = (content: object[], categories: object[], extra: object = {}) => ({
+      path: COURSES,
+      body: { ...coursePage, content, totalElements: content.length, facets: { ...coursePage.facets, categories }, ...extra }
+    })
     // cada grupo es una sección con el nombre de su encabezado y su propia lista
     const groups = () => screen.getAllByRole('region', { name: (name) => name !== 'Resultados' })
     const titlesOf = (region: HTMLElement) =>
       within(region)
         .getAllByRole('listitem')
         .map((item) => within(item).getByRole('heading').textContent)
+    const totalOf = (region: HTMLElement) => within(region).queryByText(/^\d+ cursos?$/)?.textContent ?? null
 
-    it('las filas consecutivas de una colección van bajo su encabezado, en el orden del servidor, y una que reaparece lo repite', async () => {
+    it('por defecto pide el orden por colección; con una colección elegida, por la próxima edición', async () => {
+      renderCatalog([{ path: COURSES, body: coursePage }])
+      await screen.findByRole('list')
+      expect(lastQuery()).toEqual({ sort: 'collection', page: '0', size: '12' })
+
+      await userEvent.setup().click(screen.getByRole('button', { name: /^Programación/ }))
+      await waitFor(() => expect(lastQuery()).toEqual({ category: 'programacion', sort: 'upcoming', page: '0', size: '12' }))
+    })
+
+    it('cada colección lleva su total, el de la faceta y no el de la página', async () => {
       renderCatalog([
-        body([
-          inCategory('a', 'Colección A', 'A1'),
-          inCategory('a', 'Colección A', 'A2'),
-          inCategory('b', 'Colección B', 'B1'),
-          inCategory('a', 'Colección A', 'A3')
-        ])
+        body([inCategory('a', 'Colección A', 'A1'), inCategory('a', 'Colección A', 'A2')], [facet('a', 'Colección A', 5, 1)], {
+          size: 2,
+          totalElements: 5,
+          totalPages: 3
+        })
+      ])
+      await screen.findByRole('region', { name: 'Colección A' })
+
+      expect(headings(3)).toEqual(['Colección A'])
+      expect(headings(4)).toEqual(['A1', 'A2'])
+      expect(groups().map(totalOf)).toEqual(['5 cursos'])
+    })
+
+    it('varias colecciones, en el orden del servidor, con «1 curso» o «N cursos»', async () => {
+      renderCatalog([
+        body(
+          [inCategory('a', 'Colección A', 'A1'), inCategory('a', 'Colección A', 'A2'), inCategory('b', 'Colección B', 'B1')],
+          [facet('a', 'Colección A', 2, 1), facet('b', 'Colección B', 1, 2)]
+        )
       ])
       await screen.findByRole('region', { name: 'Colección B' })
 
-      expect(headings(3)).toEqual(['Colección A', 'Colección B', 'Colección A'])
-      expect(headings(4)).toEqual(['A1', 'A2', 'B1', 'A3'])
-      expect(groups().map(titlesOf)).toEqual([['A1', 'A2'], ['B1'], ['A3']])
-      expect(groups().map((group) => within(group).getByText(/^\d+ cursos?$/).textContent)).toEqual(['2 cursos', '1 curso', '1 curso'])
+      expect(headings(3)).toEqual(['Colección A', 'Colección B'])
+      expect(groups().map(titlesOf)).toEqual([['A1', 'A2'], ['B1']])
+      expect(groups().map(totalOf)).toEqual(['2 cursos', '1 curso'])
     })
 
-    it('con más de una página, el recuento de cada grupo dice que es el de esta página', async () => {
-      renderCatalog([body([inCategory('a', 'Colección A', 'A1')], { totalElements: 30, totalPages: 3 })])
+    it('la colección que viene de la página anterior lo dice en su encabezado', async () => {
+      // página 2 de 2 en 2: A tiene 3 cursos, así que A1 y A2 van en la primera y A3 abre esta
+      renderCatalog(
+        [
+          body(
+            [inCategory('a', 'Colección A', 'A3'), inCategory('b', 'Colección B', 'B1')],
+            [facet('a', 'Colección A', 3, 1), facet('b', 'Colección B', 2, 2)],
+            { page: 1, size: 2, totalElements: 5, totalPages: 3 }
+          )
+        ],
+        '/cursos?page=2'
+      )
+      await screen.findByRole('region', { name: 'Colección A (continuación)' })
 
-      expect(await screen.findByText('1 curso en esta página')).toBeInTheDocument()
+      expect(headings(3)).toEqual(['Colección A (continuación)', 'Colección B'])
+      expect(groups().map(totalOf)).toEqual(['3 cursos', '2 cursos'])
     })
 
-    it('con una categoría elegida no hay encabezados y la fila conserva su meta de colección', async () => {
-      renderCatalog([body([inCategory('a', 'Colección A', 'A1'), inCategory('a', 'Colección A', 'A2')])], '/cursos?category=a')
+    it('una colección que empieza justo al principio de la página no es una continuación', async () => {
+      renderCatalog(
+        [
+          body(
+            [inCategory('b', 'Colección B', 'B1'), inCategory('b', 'Colección B', 'B2')],
+            [facet('a', 'Colección A', 2, 1), facet('b', 'Colección B', 2, 2)],
+            { page: 1, size: 2, totalElements: 4, totalPages: 2 }
+          )
+        ],
+        '/cursos?page=2'
+      )
+      await screen.findByRole('region', { name: 'Colección B' })
+
+      expect(headings(3)).toEqual(['Colección B'])
+    })
+
+    it('los cursos sin colección van al final, bajo «Otros cursos» y sin total', async () => {
+      renderCatalog([body([inCategory('a', 'Colección A', 'A1'), withoutCategory('S1'), withoutCategory('S2')], [facet('a', 'Colección A', 1, 1)])])
+      await screen.findByRole('region', { name: 'Otros cursos' })
+
+      expect(headings(3)).toEqual(['Colección A', 'Otros cursos'])
+      expect(headings(4)).toEqual(['A1', 'S1', 'S2'])
+      expect(groups().map(titlesOf)).toEqual([['A1'], ['S1', 'S2']])
+      expect(groups().map(totalOf)).toEqual(['1 curso', null])
+    })
+
+    it('«Otros cursos» que vienen de la página anterior también lo dicen', async () => {
+      renderCatalog(
+        [body([withoutCategory('S2'), withoutCategory('S3')], [facet('a', 'Colección A', 1, 1)], { page: 1, size: 2, totalElements: 4, totalPages: 2 })],
+        '/cursos?page=2'
+      )
+
+      expect(await screen.findByRole('region', { name: 'Otros cursos (continuación)' })).toBeInTheDocument()
+    })
+
+    it('la cabecera dice cuántos cursos y cuántas colecciones hay', async () => {
+      renderCatalog([body([inCategory('a', 'Colección A', 'A1')], [facet('a', 'Colección A', 4, 1), facet('b', 'Colección B', 1, 2)], { totalElements: 5 })])
+
+      expect(await screen.findByText('5 cursos · 2 colecciones')).toHaveClass('meta')
+    })
+
+    it('la cabecera no cuenta colecciones si no hay ninguna', async () => {
+      renderCatalog([body([withoutCategory('S1')], [])])
+
+      expect(await screen.findByText('1 curso', { selector: '.meta' })).toBeInTheDocument()
+      expect(screen.queryByText(/colecci/)).not.toBeInTheDocument()
+    })
+
+    it('con otro orden no hay grupos: una lista con títulos h3 y la colección en cada fila', async () => {
+      renderCatalog(
+        [
+          body([inCategory('a', 'Colección A', 'A1'), inCategory('b', 'Colección B', 'B1')], [facet('a', 'Colección A', 1, 1), facet('b', 'Colección B', 1, 2)])
+        ],
+        '/cursos?sort=title'
+      )
+      await screen.findByRole('list')
+
+      expect(lastQuery()).toMatchObject({ sort: 'title' })
+      expect(screen.getAllByRole('list')).toHaveLength(1)
+      expect(headings(3)).toEqual(['A1', 'B1'])
+      expect(headings(4)).toEqual([])
+      expect(screen.getByText('Colección A', { selector: 'p' })).toBeInTheDocument()
+    })
+
+    it('«Colección» es el orden por defecto y se ofrece solo sin una colección elegida', async () => {
+      const user = userEvent.setup()
+      renderCatalog([{ path: COURSES, body: coursePage }])
+      await screen.findByRole('list')
+      await openMoreFilters(user)
+
+      const sort = screen.getByRole('combobox', { name: 'Ordenar por' })
+      expect(sort).toHaveTextContent('Colección')
+      sort.focus()
+      await user.keyboard('{Enter}')
+      expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Próxima edición', 'Título', 'Duración', 'Colección'])
+      await user.click(screen.getByRole('option', { name: 'Título' }))
+      await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'title' }))
+      expect(screen.getByRole('button', { name: 'Quitar filtro Ordenar por: Título' })).toBeInTheDocument()
+
+      await user.click(within(screen.getByRole('group', { name: 'Categoría' })).getByRole('button', { name: /^Programación/ }))
+      await user.click(screen.getByRole('button', { name: 'Quitar filtro Ordenar por: Título' }))
+      await waitFor(() => expect(lastQuery()).toEqual({ category: 'programacion', sort: 'upcoming', page: '0', size: '12' }))
+      const inCollection = screen.getByRole('combobox', { name: 'Ordenar por' })
+      expect(inCollection).toHaveTextContent('Próxima edición')
+      inCollection.focus()
+      await user.keyboard('{Enter}')
+      expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Próxima edición', 'Título', 'Duración'])
+    })
+
+    it('con una colección elegida no hay encabezados y la fila conserva su meta de colección', async () => {
+      renderCatalog(
+        [body([inCategory('a', 'Colección A', 'A1'), inCategory('a', 'Colección A', 'A2')], [facet('a', 'Colección A', 2, 1)])],
+        '/cursos?category=a&sort=collection'
+      )
       await screen.findByRole('list')
 
       expect(headings(3)).toEqual(['A1', 'A2'])
@@ -153,23 +284,14 @@ describe('CatalogPage', () => {
       expect(screen.getAllByRole('list')).toHaveLength(1)
     })
 
-    it('una página mixta junta los cursos sin colección bajo «Sin colección»; los niveles de encabezado son h3 de grupo y h4 de fila', async () => {
-      renderCatalog([body([withoutCategory('S1'), inCategory('a', 'Colección A', 'A1'), withoutCategory('S2')])])
-      await screen.findAllByRole('heading', { level: 4 })
-
-      expect(headings(3)).toEqual(['Sin colección', 'Colección A', 'Sin colección'])
-      expect(headings(4)).toEqual(['S1', 'A1', 'S2'])
-      expect(groups().map(titlesOf)).toEqual([['S1'], ['A1'], ['S2']])
-    })
-
-    it('si ninguna fila tiene colección no hay grupos: una lista con títulos h3', async () => {
-      renderCatalog([body([withoutCategory('S1'), withoutCategory('S2')])])
+    it('sin colecciones en el catálogo no hay grupos: una lista con títulos h3', async () => {
+      renderCatalog([body([withoutCategory('S1'), withoutCategory('S2')], [])])
       await screen.findByRole('list')
 
       expect(screen.getAllByRole('list')).toHaveLength(1)
       expect(headings(3)).toEqual(['S1', 'S2'])
       expect(headings(4)).toEqual([])
-      expect(screen.queryByText('Sin colección')).not.toBeInTheDocument()
+      expect(screen.queryByText('Otros cursos')).not.toBeInTheDocument()
     })
   })
 
@@ -614,7 +736,7 @@ describe('CatalogPage', () => {
     await user.click(clear.at(-1)!)
 
     expect(await screen.findByRole('list')).toBeInTheDocument()
-    expect(lastQuery()).toEqual({ sort: 'upcoming', page: '0', size: '12' })
+    expect(lastQuery()).toEqual({ sort: 'collection', page: '0', size: '12' })
     expect(screen.getByLabelText('Horas de trabajo autónomo (mínimo)')).toHaveValue(null)
     expect(screen.getByRole('combobox', { name: 'Duración' })).toHaveTextContent('Cualquiera')
     expect(screen.getByRole('combobox', { name: 'Inscripción' })).toHaveTextContent('Cualquiera')
@@ -666,7 +788,7 @@ describe('CatalogPage', () => {
     await user.click(clear.at(-1)!)
 
     expect(await screen.findByRole('list')).toBeInTheDocument()
-    expect(lastQuery()).toEqual({ sort: 'upcoming', page: '0', size: '12' })
+    expect(lastQuery()).toEqual({ sort: 'collection', page: '0', size: '12' })
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/cursos$/)
     expect(screen.getByRole('searchbox', { name: 'Buscar cursos' })).toHaveValue('')
   })
