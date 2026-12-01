@@ -8,7 +8,8 @@ export { ContractError, parseContract } from '../../shared/contract'
 
 export const LEVELS = ['INICIAL', 'INTERMEDIO', 'AVANZADO'] as const
 export const MODALITIES = ['ASINCRONA', 'SINCRONA', 'HIBRIDA', 'PRESENCIAL'] as const
-export const SORTS = ['upcoming', 'title', 'duration'] as const
+// collection (wasichai/elearning-backend#416): por el orden de la colección, los cursos sin colección al final, y dentro de cada una como upcoming
+export const SORTS = ['upcoming', 'title', 'duration', 'collection'] as const
 export const OFFERING_STATUSES = ['PROGRAMADA', 'INSCRIPCION_ABIERTA', 'EN_CURSO'] as const
 export const CREDIT_SYSTEMS = ['ECTS', 'SCH'] as const
 // si se puede uno inscribir hoy (RF-CAT-09, ADR-0023 del backend); propio del catálogo, no del modelo
@@ -69,7 +70,9 @@ export const coursePageSchema = z.object({
   totalElements: z.number().int().nonnegative(),
   totalPages: z.number().int().nonnegative(),
   facets: z.object({
-    categories: z.array(category.extend({ count: z.number().int().nonnegative() })),
+    // en el orden de sort=collection. count es el total de la colección con los demás filtros, no el de la página. order es el
+    // de la colección (null sin orden) y opcional: un backend anterior no lo manda
+    categories: z.array(category.extend({ count: z.number().int().nonnegative(), order: z.number().int().nullable().optional() })),
     prerequisiteKnowledge: z
       .array(knowledgeTag.extend({ count: z.number().int().nonnegative() }))
       .optional()

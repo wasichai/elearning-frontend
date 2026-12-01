@@ -1,6 +1,8 @@
 import { createApiClient } from '@wasichai/core'
 import { mockFetch, renderWithProviders, type FetchMock } from '@wasichai/testing'
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { coursesPath, fetchCourse, fetchCourses, filtersFromSearch, filtersToSearch, useCatalogFilters, useCourses } from './api'
 import { ContractError } from './contract'
@@ -31,11 +33,20 @@ describe('filtros en la URL', () => {
       minPracticeHours: '',
       minAutonomousHours: '',
       prerequisiteKnowledge: '',
-      sort: 'upcoming',
+      sort: 'collection',
       page: 1
     })
     expect(filtersFromSearch(new URLSearchParams('q=+anuncios+&page=3&sort=title')).page).toBe(3)
     expect(filtersFromSearch(new URLSearchParams('page=-2')).page).toBe(1)
+  })
+
+  // sin colección elegida el catálogo va por colecciones; dentro de una, por la próxima edición
+  it('el orden por defecto depende de si hay una colección elegida', () => {
+    expect(filtersFromSearch(new URLSearchParams('category=programacion')).sort).toBe('upcoming')
+    expect(filtersFromSearch(new URLSearchParams('sort=title')).sort).toBe('title')
+    expect(filtersToSearch({ ...noFilters, category: 'programacion', sort: 'upcoming' })).toEqual({ category: 'programacion' })
+    expect(filtersToSearch({ ...noFilters, sort: 'upcoming' })).toEqual({ sort: 'upcoming' })
+    expect(filtersToSearch({ ...noFilters, category: 'programacion', sort: 'collection' })).toEqual({ category: 'programacion', sort: 'collection' })
   })
 
   it('escribe una URL corta y la relee igual', () => {
@@ -60,6 +71,7 @@ describe('peticiones', () => {
       enrollmentOpen: 'true',
       minPracticeHours: '6.5',
       prerequisiteKnowledge: 'none',
+      sort: 'upcoming',
       page: 2
     })
     const [base, query] = path.split('?')
@@ -87,7 +99,7 @@ describe('peticiones', () => {
     const page = await fetchCourses(client(), noFilters)
 
     expect(page.totalElements).toBe(2)
-    expect(fetchMock.calls[0]?.url).toBe(`/api${COURSES}?sort=upcoming&page=0&size=12`)
+    expect(fetchMock.calls[0]?.url).toBe(`/api${COURSES}?sort=collection&page=0&size=12`)
   })
 
   it('una respuesta fuera de contrato es un ContractError, no datos a medias', async () => {
@@ -122,9 +134,42 @@ describe('useCourses con useCatalogFilters', () => {
     expect(Object.fromEntries(new URL(fetchMock.calls[0]!.url, 'http://x').searchParams)).toEqual({
       q: 'srtm',
       level: 'AVANZADO',
-      sort: 'upcoming',
+      sort: 'collection',
       page: '1',
       size: '12'
     })
+  })
+})
+
+function FiltersProbe() {
+  const [filters, update] = useCatalogFilters()
+  const location = useLocation()
+  return (
+    <>
+      <p>orden {filters.sort}</p>
+      <p>url {location.search}</p>
+      <button onClick={() => update({ category: filters.category ? '' : 'programacion' })}>colección</button>
+      <button onClick={() => update({ sort: 'title' })}>título</button>
+    </>
+  )
+}
+
+describe('useCatalogFilters', () => {
+  it('elegir o quitar una colección cambia el orden por defecto, pero no uno elegido', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<FiltersProbe />, { modules: [catalogModule(), learningGroup], user: null, permissions: null, route: '/cursos' })
+
+    expect(screen.getByText('orden collection')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'colección' }))
+    expect(screen.getByText('orden upcoming')).toBeInTheDocument()
+    expect(screen.getByText('url ?category=programacion')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'colección' }))
+    expect(screen.getByText('orden collection')).toBeInTheDocument()
+    expect(screen.getByText(/^url$/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'título' }))
+    await user.click(screen.getByRole('button', { name: 'colección' }))
+    expect(screen.getByText('orden title')).toBeInTheDocument()
+    expect(screen.getByText('url ?category=programacion&sort=title')).toBeInTheDocument()
   })
 })

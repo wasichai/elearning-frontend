@@ -18,7 +18,11 @@ import {
 // rutas de la API pública, relativas a apiBaseUrl (el cliente de @wasichai/core las completa)
 const COURSES_PATH = '/lms/public/catalog/courses'
 export const PAGE_SIZE = 12
-export const DEFAULT_SORT: Sort = 'upcoming'
+
+// el orden si la URL no dice otro: el catálogo entero va por colecciones; dentro de una colección, por la próxima edición
+export function defaultSort(category: string): Sort {
+  return category === '' ? 'collection' : 'upcoming'
+}
 
 // los filtros del catálogo tal como viven en la URL. los valores se pasan tal cual al servidor:
 // una URL editada a mano con un nivel que no existe recibe el 400 del backend, que es quien valida.
@@ -73,7 +77,7 @@ export function filtersFromSearch(params: URLSearchParams): CatalogFilters {
     minPracticeHours: params.get('minPracticeHours') ?? '',
     minAutonomousHours: params.get('minAutonomousHours') ?? '',
     prerequisiteKnowledge: params.get('prerequisiteKnowledge') ?? '',
-    sort: params.get('sort') ?? DEFAULT_SORT,
+    sort: params.get('sort') ?? defaultSort(params.get('category') ?? ''),
     page: Number.isInteger(page) && page > 1 ? page : 1
   }
 }
@@ -83,7 +87,7 @@ export function filtersToSearch(filters: CatalogFilters): Record<string, string>
   const search: Record<string, string> = {}
   for (const key of FILTER_KEYS) {
     const value = filters[key]
-    if (value !== '' && !(key === 'sort' && value === DEFAULT_SORT)) search[key] = value
+    if (value !== '' && !(key === 'sort' && value === defaultSort(filters.category))) search[key] = value
   }
   if (filters.page > 1) search.page = String(filters.page)
   return search
@@ -233,6 +237,8 @@ export function useCatalogFilters(): [CatalogFilters, (patch: Partial<CatalogFil
     (patch: Partial<CatalogFilters>) => {
       const onlyPage = Object.keys(patch).every((key) => key === 'page')
       const next = { ...filters, ...patch, page: onlyPage ? (patch.page ?? filters.page) : 1 }
+      // el orden por defecto sigue a la colección elegida; uno que eligió la persona se queda
+      if (patch.sort === undefined && filters.sort === defaultSort(filters.category)) next.sort = defaultSort(next.category)
       setParams(filtersToSearch(next))
     },
     [filters, setParams]

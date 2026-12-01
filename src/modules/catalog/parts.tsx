@@ -83,17 +83,41 @@ export function useOpenLabel(group: string) {
 export interface CollectionGroup {
   category: CourseSummary['category']
   courses: CourseSummary[]
+  // el total de la colección con los filtros, de su faceta; null si no la tiene (los cursos sin colección)
+  total: number | null
+  // la colección empezó en la página anterior
+  continued: boolean
 }
 
-// las filas consecutivas que comparten colección, en el orden en que llegan. sin encabezados (grouped = false), todas en un grupo sin colección.
-// una colección que reaparece después de otra abre un grupo nuevo: no se reordena nada, para no contradecir la paginación ni el orden del servidor
-export function groupByCollection(courses: CourseSummary[], grouped: boolean): CollectionGroup[] {
-  if (!grouped) return [{ category: null, courses }]
+// los grupos de una página pedida con sort=collection: el servidor manda cada colección en filas contiguas, en el orden de las
+// facetas y con los cursos sin colección al final, así que una colección solo puede seguir de la página anterior en la primera
+// fila. dónde empieza cada una sale de sumar los totales de las facetas anteriores: si empieza antes que la página, continúa
+export function groupByCollection(page: CoursePage): CollectionGroup[] {
+  const facets = page.facets.categories
+  const starts = new Map<string | null, number>()
+  let start = 0
+  for (const facet of facets) {
+    starts.set(facet.slug, start)
+    start += facet.count
+  }
+  starts.set(null, start)
+  const offset = page.page * page.size
+
   const groups: CollectionGroup[] = []
-  for (const course of courses) {
+  for (const course of page.content) {
     const last = groups.at(-1)
-    if (last && (last.category?.slug ?? null) === (course.category?.slug ?? null)) last.courses.push(course)
-    else groups.push({ category: course.category, courses: [course] })
+    if (last && (last.category?.slug ?? null) === (course.category?.slug ?? null)) {
+      last.courses.push(course)
+      continue
+    }
+    const slug = course.category?.slug ?? null
+    const groupStart = starts.get(slug)
+    groups.push({
+      category: course.category,
+      courses: [course],
+      total: facets.find((facet) => facet.slug === slug)?.count ?? null,
+      continued: groups.length === 0 && groupStart !== undefined && groupStart < offset
+    })
   }
   return groups
 }
